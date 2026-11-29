@@ -1,11 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app/AppShell";
 import { EmptyState, GlassCard, PageHeader } from "@/components/app/ui-kit";
 import { TransformationRow } from "@/components/app/cards";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { transformations } from "@/data/demo";
+import { fetchDbRuns } from "@/lib/api";
+import { getStoredRuns } from "@/lib/store";
 
 const filters = ["All", "Completed", "Processing", "Failed"] as const;
 const map: Record<string, string> = {
@@ -35,7 +37,44 @@ export const Route = createFileRoute("/history")({
 
 function HistoryPage() {
   const [filter, setFilter] = useState<(typeof filters)[number]>("All");
-  const list = transformations.filter(
+  const [dbRuns, setDbRuns] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchDbRuns()
+      .then((runs) => {
+        if (runs && runs.length > 0) {
+          setDbRuns(runs);
+        } else {
+          const stored = getStoredRuns();
+          if (stored.length > 0) setDbRuns(stored);
+        }
+      })
+      .catch(() => {
+        const stored = getStoredRuns();
+        if (stored.length > 0) setDbRuns(stored);
+      });
+  }, []);
+
+  const combinedRuns = [
+    ...dbRuns.map((r) => ({
+      id: r.id,
+      source: r.sourceTitle || r.source_title || "Source Document",
+      outputs: r.outputs || (r.artifacts ? r.artifacts.length : 0),
+      outputLabels:
+        r.outputLabels ||
+        (r.artifacts ? r.artifacts.map((a: any) => a.type) : []),
+      status: r.status,
+      date: r.date || "Today",
+      summary: r.summary,
+    })),
+    ...transformations,
+  ];
+
+  const uniqueRuns = Array.from(
+    new Map(combinedRuns.map((item) => [item.id, item])).values(),
+  );
+
+  const list = uniqueRuns.filter(
     (t) => filter === "All" || t.status === map[filter],
   );
 

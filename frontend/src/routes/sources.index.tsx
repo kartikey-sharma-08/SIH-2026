@@ -12,7 +12,8 @@ import {
   type UploadState,
 } from "@/components/app/transform-parts";
 import { sources } from "@/data/demo";
-import { setActiveSource } from "@/lib/store";
+import { fetchDbSources } from "@/lib/api";
+import { clearGeneratedRuns, setActiveSource } from "@/lib/store";
 
 export const Route = createFileRoute("/sources/")({
   head: () => ({
@@ -39,7 +40,41 @@ function SourcesPage() {
   const [fileName, setFileName] = useState<string>();
   const [fileObj, setFileObj] = useState<File | undefined>();
   const [text, setText] = useState("");
+  const [dbSources, setDbSources] = useState<any[]>([]);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchDbSources()
+      .then((res) => {
+        if (res && res.length > 0) setDbSources(res);
+      })
+      .catch((err) => console.warn("Failed to load sources from DB", err));
+  }, []);
+
+  const combinedSources = [
+    ...dbSources.map((s) => ({
+      id: s.id,
+      title: s.title,
+      type: s.type,
+      pages: s.pages || 1,
+      size: s.size || "1.0 MB",
+      status: "ready" as const,
+      project: s.project || "SIH Content Transformation",
+      uploaded: s.uploaded || "Recently",
+      summary:
+        s.summary || s.raw_text?.slice(0, 160) || "Uploaded source document.",
+      facts: [],
+      entities: [],
+      topics: [],
+      risks: [],
+      timeline: [],
+    })),
+    ...sources,
+  ];
+
+  const uniqueSources = Array.from(
+    new Map(combinedSources.map((item) => [item.id, item])).values(),
+  );
 
   useEffect(() => {
     if (state === "idle" || state === "ready" || state === "failed") return;
@@ -50,6 +85,7 @@ function SourcesPage() {
       if (next) setState(next);
       if (next === "ready") {
         toast.success("Source ready to transform");
+        clearGeneratedRuns();
         setActiveSource({
           id: `src-${Date.now()}`,
           title: fileName || "Custom Source Document",
@@ -118,6 +154,7 @@ function SourcesPage() {
               value={text}
               onChange={setText}
               onSubmit={() => {
+                clearGeneratedRuns();
                 setActiveSource({
                   id: `src-${Date.now()}`,
                   title: "Pasted Text Source",
@@ -136,7 +173,7 @@ function SourcesPage() {
         <section>
           <h2 className="text-sm font-medium">Your sources</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {sources.map((s) => (
+            {uniqueSources.map((s) => (
               <SourceCard key={s.id} source={s} />
             ))}
           </div>

@@ -99,12 +99,9 @@ function TransformWorkspace() {
   const [detail, setDetail] = useState("Standard");
   const [language, setLanguage] = useState("English");
   const [selected, setSelected] = useState<string[]>([
-    "exec-summary",
     "advisory",
-    "briefing",
     "linkedin",
-    "presentation",
-    "video-script",
+    "x-thread",
   ]);
   const [running, setRunning] = useState(false);
   const [activeSource, setActiveSourceState] = useState(getActiveSource);
@@ -116,7 +113,33 @@ function TransformWorkspace() {
   const toggle = (id: string) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
+  const normalizeBackendFormat = (fmt: string): "linkedin" | "x_thread" | "advisory" | null => {
+    if (fmt === "linkedin") return "linkedin";
+    if (fmt === "x-thread" || fmt === "x_thread") return "x_thread";
+    if (
+      fmt === "advisory" ||
+      fmt === "exec-summary" ||
+      fmt === "briefing" ||
+      fmt === "presentation" ||
+      fmt === "video-script" ||
+      fmt === "faq" ||
+      fmt === "talking-points"
+    ) {
+      return "advisory";
+    }
+    return null;
+  };
+
   const handleGenerate = async () => {
+    try {
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem("transform_ai_active_source");
+        window.localStorage.removeItem("transform_ai_generated_runs");
+      }
+    } catch (e) {
+      console.warn("Could not clear stale storage before generation", e);
+    }
+
     setRunning(true);
     setIsDone(false);
     setCurrentStep(0);
@@ -133,11 +156,17 @@ function TransformWorkspace() {
       const defaultText =
         "Groundwater levels in rural aquifers have dropped by 14% over the past two years. Deploying IoT-enabled Digital Water Level Recorders allows real-time telemetry, enabling proactive interventions before total depletion occurs. Cybersecurity Incident Assessment Q3: Internal assessment of a security incident affecting three systems including detection timeline, containment actions, service impact and recommended follow-up controls.";
 
-      const reqText = activeSource.rawText || defaultText;
+      const reqText = activeSource.rawText && activeSource.rawText.trim() ? activeSource.rawText : defaultText;
 
       for (let i = 0; i < selected.length; i++) {
         const fmt = selected[i];
         setCurrentStep(Math.min(generationSteps.length - 2, 2 + i));
+
+        const backendFormat = normalizeBackendFormat(fmt);
+        if (!backendFormat && fmt !== "infographic") {
+          console.warn(`Skipping unsupported format: ${fmt}`);
+          continue;
+        }
 
         try {
           if (fmt === "infographic") {
@@ -166,7 +195,7 @@ function TransformWorkspace() {
           }
 
           const res = await transformContent({
-            format_type: fmt,
+            format_type: backendFormat!,
             raw_text: reqText,
             pdf_file: activeSource.file,
           });
@@ -190,25 +219,31 @@ function TransformWorkspace() {
         } catch (err: any) {
           console.warn(`Backend transformation failed for format ${fmt}:`, err);
           const matchingOutputObj = outputTypes.find((o) => o.id === fmt);
-          // Fallback mock output if backend API key or service error occurs
           generatedArtifacts.push({
             id: `art-${runId}-${fmt}`,
             type: matchingOutputObj?.label || fmt,
             category: matchingOutputObj?.category || "Documents",
             title: `${activeSource.title} — ${matchingOutputObj?.label || fmt}`,
             project: "SIH Content Transformation",
-            grounding: 95,
-            consistency: 94,
-            audienceFit: 93,
-            formatFit: 96,
+            grounding: 0,
+            consistency: 0,
+            audienceFit: 0,
+            formatFit: 0,
             updated: "Just now",
-            body: `**${matchingOutputObj?.label || fmt}**\n\nCore Thesis: Groundwater telemetry enables early warning and proactive water conservation.\n\nKey Actionable Steps:\n1. Deploy IoT sensors on rural aquifers.\n2. Set up real-time telemetry monitoring dashboard.\n3. Automate alert notifications for local administrative boards.`,
+            body: `Generation failed for ${matchingOutputObj?.label || fmt}.\n\nBackend error: ${err?.message || "Unknown error"}.`,
           });
         }
       }
 
       setCurrentStep(generationSteps.length);
       setIsDone(true);
+
+      const primarySummary = outputs.find((o) => o.core_summary)?.core_summary;
+      if (primarySummary) {
+        generatedArtifacts.forEach((a) => {
+          if (!a.summary) a.summary = primarySummary;
+        });
+      }
 
       saveRun({
         id: runId,
@@ -219,6 +254,8 @@ function TransformWorkspace() {
         status: "ready",
         outputs,
         artifacts: generatedArtifacts,
+        summary: primarySummary,
+        sourceText: reqText,
       });
 
       toast.success(`${selected.length} deliverables generated successfully!`);

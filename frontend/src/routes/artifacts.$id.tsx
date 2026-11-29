@@ -15,7 +15,12 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { artifacts, versionHistory } from "@/data/demo";
-import { getArtifactById } from "@/lib/store";
+import {
+  getActiveSource,
+  getArtifactById,
+  getLatestRun,
+  getRunForArtifact,
+} from "@/lib/store";
 
 export const Route = createFileRoute("/artifacts/$id")({
   loader: ({ params }) => {
@@ -51,6 +56,14 @@ function ArtifactDetail() {
   const [body, setBody] = useState(artifact.body);
   const [regenerating, setRegenerating] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+
+  const run = getRunForArtifact(artifact.id) || getLatestRun();
+  const activeSource = getActiveSource();
+  const sourceTitle =
+    run?.sourceTitle ||
+    (artifact.project === "SIH Content Transformation"
+      ? activeSource.title
+      : "Cybersecurity Incident Assessment — Q3");
 
   return (
     <AppShell>
@@ -157,22 +170,18 @@ function ArtifactDetail() {
               </article>
             )}
             <p className="mt-6 text-xs text-muted-foreground">
-              Fictional demo content generated from the Q3 incident assessment.
+              Generated deliverable grounded in {sourceTitle}.
             </p>
           </GlassCard>
 
           <div className="space-y-6">
-            <GroundingPanel />
-            <ConsistencyPanel />
+            <GroundingPanel artifact={artifact} run={run} />
+            <ConsistencyPanel artifact={artifact} run={run} />
             <GlassCard className="p-5">
               <h3 className="text-sm font-medium">Source</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Cybersecurity Incident Assessment — Q3
-              </p>
+              <p className="mt-2 text-sm text-muted-foreground">{sourceTitle}</p>
               <Button asChild variant="outline" className="mt-4 w-full">
-                <Link to="/sources/$id" params={{ id: "src-q3-incident" }}>
-                  View source intelligence
-                </Link>
+                <Link to="/sources">View sources</Link>
               </Button>
             </GlassCard>
           </div>

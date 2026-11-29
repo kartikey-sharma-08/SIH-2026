@@ -6,11 +6,31 @@ import { GlassCard, PageHeader, StatusBadge } from "@/components/app/ui-kit";
 import { EvidenceDrawer } from "@/components/app/panels";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { sources, type Evidence } from "@/data/demo";
+import { sources, primarySource, type Evidence } from "@/data/demo";
+import { getActiveSource } from "@/lib/store";
 
 export const Route = createFileRoute("/sources/$id")({
   loader: ({ params }) => {
-    const source = sources.find((s) => s.id === params.id);
+    let source = sources.find((s) => s.id === params.id);
+    if (!source) {
+      const active = getActiveSource();
+      if (active && (active.id === params.id || params.id.startsWith("src-"))) {
+        source = {
+          ...primarySource,
+          id: active.id,
+          title: active.title,
+          type: active.type,
+          summary:
+            active.rawText?.slice(0, 240) ||
+            active.summary ||
+            "Uploaded source document for transformation pipeline.",
+          pages: active.pages || 1,
+          size: active.size || "1.2 MB",
+          uploaded: "Today",
+          project: "SIH Content Transformation",
+        };
+      }
+    }
     if (!source) throw notFound();
     return { source };
   },

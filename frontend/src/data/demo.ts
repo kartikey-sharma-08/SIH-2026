@@ -318,6 +318,7 @@ export type Artifact = {
   updated: string;
   body: string;
   imageUrl?: string;
+  summary?: any;
 };
 
 const execSummaryBody = `**Situation**

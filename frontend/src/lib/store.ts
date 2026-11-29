@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Artifact, Source, primarySource, artifacts as initialArtifacts } from "@/data/demo";
-import { TransformationResponse } from "./api";
+import { TransformationResponse, saveDbRun, saveDbSource, fetchDbRuns, fetchDbSources } from "./api";
 
 export interface CustomSource {
   id: string;
@@ -23,6 +23,8 @@ export interface GeneratedRun {
   status: "ready" | "processing" | "failed";
   outputs: TransformationResponse[];
   artifacts: Artifact[];
+  summary?: any;
+  sourceText?: string;
 }
 
 const ACTIVE_SOURCE_KEY = "transform_ai_active_source";
@@ -62,9 +64,24 @@ export function setActiveSource(source: CustomSource) {
     if (!hasLocalStorage()) return;
     const dataToSave = { ...source };
     delete dataToSave.file; // Don't serialize binary File to localStorage
+    if (source.file) {
+      delete dataToSave.rawText;
+    } else {
+      delete dataToSave.file;
+    }
     window.localStorage.setItem(ACTIVE_SOURCE_KEY, JSON.stringify(dataToSave));
+    saveDbSource(dataToSave).catch((err) => console.warn("Could not sync source to database:", err));
   } catch (e) {
     console.error("Failed to save active source", e);
+  }
+}
+
+export function clearGeneratedRuns() {
+  try {
+    if (!hasLocalStorage()) return;
+    window.localStorage.removeItem(GENERATED_RUNS_KEY);
+  } catch (e) {
+    console.error("Failed to clear generated runs", e);
   }
 }
 
@@ -90,6 +107,7 @@ export function saveRun(run: GeneratedRun) {
   try {
     if (!hasLocalStorage()) return;
     window.localStorage.setItem(GENERATED_RUNS_KEY, JSON.stringify(runs));
+    saveDbRun(run).catch((err) => console.warn("Could not sync run to database:", err));
   } catch (e) {
     console.error("Failed to save run", e);
   }
@@ -107,4 +125,14 @@ export function getArtifactById(id: string): Artifact | undefined {
     if (found) return found;
   }
   return initialArtifacts.find((a) => a.id === id);
+}
+
+export function getRunForArtifact(id: string): GeneratedRun | undefined {
+  const runs = getStoredRuns();
+  return runs.find((r) => r.artifacts && r.artifacts.some((a) => a.id === id));
+}
+
+export function getLatestRun(): GeneratedRun | undefined {
+  const runs = getStoredRuns();
+  return runs.length > 0 ? runs[0] : undefined;
 }

@@ -84,3 +84,49 @@ export async function transformContent(
 
   return await response.json();
 }
+
+export async function fetchDbSources(): Promise<any[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/sources`);
+    if (!res.ok) return [];
+    return await res.json();
+  } catch {
+    return [];
+  }
+}
+
+export async function saveDbSource(source: any): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/sources`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(source),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchDbRuns(): Promise<any[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/runs`);
+    if (!res.ok) return [];
+    return await res.json();
+  } catch {
+    return [];
+  }
+}
+
+export async function saveDbRun(run: any): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/runs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(run),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

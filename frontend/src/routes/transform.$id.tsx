@@ -6,7 +6,7 @@ import { ConsistencyPanel, GroundingPanel } from "@/components/app/panels";
 import { ProcessingTimeline } from "@/components/app/transform-parts";
 import { Button } from "@/components/ui/button";
 import { artifacts as initialArtifacts, generationSteps, transformations } from "@/data/demo";
-import { getRunById } from "@/lib/store";
+import { getLatestRun, getRunById } from "@/lib/store";
 
 export const Route = createFileRoute("/transform/$id")({
   loader: ({ params }) => {
@@ -53,6 +53,7 @@ export const Route = createFileRoute("/transform/$id")({
 
 function TransformRun() {
   const { run, customArtifacts } = Route.useLoaderData();
+  const fullRun = getRunById(run.id) || getLatestRun();
   const generated = customArtifacts || initialArtifacts.slice(0, run.outputs);
 
   return (
@@ -109,8 +110,8 @@ function TransformRun() {
               </div>
             </div>
             <div className="space-y-6">
-              <GroundingPanel />
-              <ConsistencyPanel />
+              <GroundingPanel run={fullRun} artifact={generated[0]} />
+              <ConsistencyPanel run={fullRun} artifact={generated[0]} />
             </div>
           </div>
         )}

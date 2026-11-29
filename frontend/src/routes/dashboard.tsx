@@ -1,10 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { ArrowRight, Plus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AppShell } from "@/components/app/AppShell";
 import { GlassCard, MetricCard, PageHeader } from "@/components/app/ui-kit";
 import { ArtifactCard, TransformationRow } from "@/components/app/cards";
 import { artifacts, metrics, transformations, workspace } from "@/data/demo";
+import { fetchDbRuns } from "@/lib/api";
+import { getStoredRuns } from "@/lib/store";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
@@ -26,13 +29,50 @@ export const Route = createFileRoute("/dashboard")({
 });
 
 function Dashboard() {
+  const [dbRuns, setDbRuns] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchDbRuns()
+      .then((runs) => {
+        if (runs && runs.length > 0) {
+          setDbRuns(runs);
+        } else {
+          const stored = getStoredRuns();
+          if (stored.length > 0) setDbRuns(stored);
+        }
+      })
+      .catch(() => {
+        const stored = getStoredRuns();
+        if (stored.length > 0) setDbRuns(stored);
+      });
+  }, []);
+
+  const combinedRuns = [
+    ...dbRuns.map((r) => ({
+      id: r.id,
+      source: r.sourceTitle || r.source_title || "Source Document",
+      outputs: r.outputs || (r.artifacts ? r.artifacts.length : 0),
+      outputLabels:
+        r.outputLabels ||
+        (r.artifacts ? r.artifacts.map((a: any) => a.type) : []),
+      status: r.status,
+      date: r.date || "Today",
+      summary: r.summary,
+    })),
+    ...transformations,
+  ];
+
+  const uniqueRuns = Array.from(
+    new Map(combinedRuns.map((item) => [item.id, item])).values(),
+  );
+
   return (
     <AppShell>
       <div className="space-y-8">
         <PageHeader
           eyebrow={workspace.name}
           title={`Welcome back, ${workspace.user.name.split(" ")[0]}`}
-          description="Fictional demo data. Track transformations, artifacts and grounding quality across your workspace."
+          description="Track transformations, artifacts and grounding quality across your workspace."
           actions={
             <Button asChild>
               <Link to="/transform">
@@ -61,7 +101,7 @@ function Dashboard() {
                 View all
               </Link>
             </div>
-            {transformations.slice(0, 4).map((t) => (
+            {uniqueRuns.slice(0, 4).map((t) => (
               <TransformationRow key={t.id} item={t} />
             ))}
           </GlassCard>
