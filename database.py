@@ -1,10 +1,20 @@
 import json
 import os
 import sqlite3
+import tempfile
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-DB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "transformations.db")
+def _resolve_db_file() -> str:
+    """Use the OS temp dir on Vercel (serverless filesystem is read-only) or local path elsewhere."""
+    if os.environ.get("DATABASE_PATH"):
+        return os.environ["DATABASE_PATH"]
+    if os.environ.get("VERCEL"):
+        return os.path.join(tempfile.gettempdir(), "transformations.db")
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "transformations.db")
+
+
+DB_FILE = _resolve_db_file()
 
 
 def get_connection() -> sqlite3.Connection:

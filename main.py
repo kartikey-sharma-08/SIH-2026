@@ -345,11 +345,18 @@ def render_infographic(spec: InfographicSpec) -> bytes:
 # ==========================================
 # 4. LangChain LCEL Pipeline Initialization
 # ==========================================
-# Initialize LLM (Model agnostic - swap with ChatGoogleGenerativeAI or ChatAnthropic seamlessly)
-llm = ChatGoogleGenerativeAI(
-    model="gemini-3.5-flash-lite",
-    temperature=0.8,
-)
+_llm: Optional[ChatGoogleGenerativeAI] = None
+
+
+def get_llm() -> ChatGoogleGenerativeAI:
+    """Lazily initialize the LLM so missing env vars at import time do not crash startup."""
+    global _llm
+    if _llm is None:
+        _llm = ChatGoogleGenerativeAI(
+            model="gemini-3.5-flash-lite",
+            temperature=0.8,
+        )
+    return _llm
 
 # ------------------------------------------
 # Step A: Knowledge Extraction Chain
@@ -364,8 +371,6 @@ extraction_prompt = ChatPromptTemplate.from_messages([
     ),
     ("human", "Source Document Content:\n\n{document_text}"),
 ])
-
-extraction_chain = extraction_prompt | llm | json_parser
 
 
 # ------------------------------------------
@@ -463,6 +468,7 @@ INFOGRAPHIC_PROMPT = ChatPromptTemplate.from_messages([
 # 5. FastAPI Endpoint Logic
 # ==========================================
 @app.get("/")
+@app.get("/api/health")
 async def root():
     return {"status": "ok", "app": "TransformAI (SIH 2026)", "version": "1.0.0"}
 
@@ -528,6 +534,7 @@ async def get_artifact(artifact_id: str):
 
 
 @app.post("/transform", response_model=TransformationResponse)
+@app.post("/api/transform", response_model=TransformationResponse)
 async def transform_document(
     format_type: OutputFormat = Form(..., description="Target output template"),
     raw_text: Optional[str] = Form(None, description="Direct string text input"),
@@ -554,6 +561,7 @@ async def transform_document(
     # 2. Step 1 Chain: Extract Core Knowledge
     extracted_summary = None
     try:
+        extraction_chain = extraction_prompt | get_llm() | json_parser
         extracted_summary = await extraction_chain.ainvoke({
             "document_text": document_text,
             "format_instructions": json_parser.get_format_instructions(),
@@ -581,7 +589,7 @@ async def transform_document(
     transformed_output = None
     try:
         transformation_prompt = PROMPT_TEMPLATES[format_type]
-        transformation_chain = transformation_prompt | llm | StrOutputParser()
+        transformation_chain = transformation_prompt | get_llm() | StrOutputParser()
 
         transformed_output = await transformation_chain.ainvoke({
             "summary": str(extracted_summary)
@@ -599,6 +607,7 @@ async def transform_document(
 
 
 @app.post("/generate-infographic")
+@app.post("/api/generate-infographic")
 async def generate_infographic(
     format_type: OutputFormat = Form(OutputFormat.ADVISORY, description="Target content tone for the infographic"),
     raw_text: Optional[str] = Form(None, description="Direct string text input"),
@@ -622,6 +631,7 @@ async def generate_infographic(
         raise HTTPException(status_code=400, detail="Provided text is too short to process.")
 
     try:
+        extraction_chain = extraction_prompt | get_llm() | json_parser
         extracted_summary: dict = await extraction_chain.ainvoke({
             "document_text": document_text,
             "format_instructions": json_parser.get_format_instructions(),
@@ -631,7 +641,7 @@ async def generate_infographic(
         infographic_spec = _fallback_infographic_spec(document_text)
     else:
         try:
-            infographic_chain = INFOGRAPHIC_PROMPT | llm | JsonOutputParser(pydantic_object=InfographicSpec)
+            infographic_chain = INFOGRAPHIC_PROMPT | get_llm() | JsonOutputParser(pydantic_object=InfographicSpec)
             spec_dict: dict = await infographic_chain.ainvoke({
                 "summary": str(extracted_summary),
             })

@@ -31,7 +31,7 @@ export async function generateInfographic(
     throw new Error("Either raw_text or pdf_file must be provided");
   }
 
-  const response = await fetch(`${API_BASE_URL}/generate-infographic`, {
+  const response = await fetch(`${API_BASE_URL}/api/generate-infographic`, {
     method: "POST",
     body: formData,
   });
@@ -45,11 +45,11 @@ export async function generateInfographic(
   return URL.createObjectURL(blob);
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
 export async function checkBackendHealth(): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE_URL}/`);
+    const res = await fetch(`${API_BASE_URL}/api/health`);
     return res.ok;
   } catch {
     return false;
@@ -70,7 +70,7 @@ export async function transformContent(
     throw new Error("Either raw_text or pdf_file must be provided");
   }
 
-  const response = await fetch(`${API_BASE_URL}/transform`, {
+  const response = await fetch(`${API_BASE_URL}/api/transform`, {
     method: "POST",
     body: formData,
   });
