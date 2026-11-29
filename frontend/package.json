@@ -12,6 +12,7 @@
     "format": "prettier --write ."
   },
   "overrides": {
+    "@tanstack/start-server-core": "^1.169.39",
     "rolldown": "1.2.1"
   },
   "dependencies": {
