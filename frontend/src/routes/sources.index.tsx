@@ -39,6 +39,8 @@ function SourcesPage() {
   const [progress, setProgress] = useState(0);
   const [fileName, setFileName] = useState<string>();
   const [fileObj, setFileObj] = useState<File | undefined>();
+  const [uploadedText, setUploadedText] = useState<string | undefined>();
+  const [activeId, setActiveId] = useState<string>("src-q3-incident");
   const [text, setText] = useState("");
   const [dbSources, setDbSources] = useState<any[]>([]);
   const navigate = useNavigate();
@@ -86,22 +88,46 @@ function SourcesPage() {
       if (next === "ready") {
         toast.success("Source ready to transform");
         clearGeneratedRuns();
+        const isDemo = !fileObj && !uploadedText;
+        const newId = isDemo ? "src-q3-incident" : `src-${Date.now()}`;
+        setActiveId(newId);
         setActiveSource({
-          id: `src-${Date.now()}`,
+          id: newId,
           title: fileName || "Custom Source Document",
-          type: fileName?.endsWith(".pdf") ? "PDF" : "Document",
+          type: fileName?.toLowerCase().endsWith(".pdf") ? "PDF" : uploadedText ? "TXT" : "Document",
           pages: 1,
           size: fileObj ? `${(fileObj.size / (1024 * 1024)).toFixed(1)} MB` : "1.0 MB",
-          file: fileObj,
+          file: uploadedText ? undefined : fileObj,
+          rawText: uploadedText,
         });
       }
     }, 600);
     return () => clearTimeout(t);
-  }, [state, fileName, fileObj]);
+  }, [state, fileName, fileObj, uploadedText]);
 
-  const start = (name: string, file?: File) => {
+  const start = async (name: string, file?: File) => {
     setFileName(name);
     setFileObj(file);
+    setUploadedText(undefined);
+
+    if (file) {
+      const lower = file.name.toLowerCase();
+      const isPlainText =
+        file.type.startsWith("text/") ||
+        lower.endsWith(".txt") ||
+        lower.endsWith(".md") ||
+        lower.endsWith(".csv") ||
+        lower.endsWith(".json");
+      if (isPlainText) {
+        try {
+          const content = await file.text();
+          setUploadedText(content);
+        } catch (err) {
+          console.warn("Failed to read uploaded text file", err);
+        }
+      }
+    }
+
     setProgress(10);
     setState("uploading");
   };
@@ -138,7 +164,7 @@ function SourcesPage() {
                 >
                   Go to transform workspace
                 </Button>
-                <Button variant="outline" onClick={() => navigate({ to: "/sources/$id", params: { id: "src-q3-incident" } })}>
+                <Button variant="outline" onClick={() => navigate({ to: "/sources/$id", params: { id: activeId } })}>
                   View intelligence
                 </Button>
               </div>

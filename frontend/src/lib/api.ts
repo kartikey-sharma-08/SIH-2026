@@ -1,7 +1,7 @@
 export interface TransformationRequest {
   format_type: string;
-  raw_text?: string;
-  pdf_file?: File;
+  raw_text?: string | undefined;
+  pdf_file?: File | undefined;
 }
 
 export interface CoreSummary {
@@ -45,7 +45,7 @@ export async function generateInfographic(
   return URL.createObjectURL(blob);
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+const API_BASE_URL = (import.meta.env["VITE_API_URL"] || "").replace(/\/+$/, "");
 
 export async function checkBackendHealth(): Promise<boolean> {
   try {

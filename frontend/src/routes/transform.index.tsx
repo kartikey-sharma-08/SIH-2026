@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app/AppShell";
@@ -110,6 +110,10 @@ function TransformWorkspace() {
   const [isDone, setIsDone] = useState(false);
   const navigate = useNavigate();
 
+  useEffect(() => {
+    setActiveSourceState(getActiveSource());
+  }, []);
+
   const toggle = (id: string) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
@@ -131,13 +135,24 @@ function TransformWorkspace() {
   };
 
   const handleGenerate = async () => {
+    const currentSource = getActiveSource();
+    setActiveSourceState(currentSource);
+
+    const hasFile = Boolean(currentSource.file);
+    const hasRawText = Boolean(currentSource.rawText && currentSource.rawText.trim());
+    const isDemoSource = currentSource.id === primarySource.id;
+
+    if (!hasFile && !hasRawText && !isDemoSource) {
+      toast.error("Your uploaded file is no longer in memory. Please re-upload it on the Sources page.");
+      return;
+    }
+
     try {
       if (typeof window !== "undefined") {
-        window.localStorage.removeItem("transform_ai_active_source");
         window.localStorage.removeItem("transform_ai_generated_runs");
       }
     } catch (e) {
-      console.warn("Could not clear stale storage before generation", e);
+      console.warn("Could not clear stale runs before generation", e);
     }
 
     setRunning(true);
@@ -152,14 +167,15 @@ function TransformWorkspace() {
       const outputs: TransformationResponse[] = [];
       const generatedArtifacts: any[] = [];
 
-      // Demo fallback text if no custom source text provided
+      // Demo fallback text only when the built-in demo source is selected
       const defaultText =
         "Groundwater levels in rural aquifers have dropped by 14% over the past two years. Deploying IoT-enabled Digital Water Level Recorders allows real-time telemetry, enabling proactive interventions before total depletion occurs. Cybersecurity Incident Assessment Q3: Internal assessment of a security incident affecting three systems including detection timeline, containment actions, service impact and recommended follow-up controls.";
 
-      const reqText = activeSource.rawText && activeSource.rawText.trim() ? activeSource.rawText : defaultText;
+      const reqText = hasRawText ? currentSource.rawText!.trim() : (isDemoSource ? defaultText : undefined);
 
       for (let i = 0; i < selected.length; i++) {
         const fmt = selected[i];
+        if (!fmt) continue;
         setCurrentStep(Math.min(generationSteps.length - 2, 2 + i));
 
         const backendFormat = normalizeBackendFormat(fmt);
@@ -168,12 +184,18 @@ function TransformWorkspace() {
           continue;
         }
 
+        const requestSource =
+          hasFile && currentSource.file
+            ? { pdf_file: currentSource.file }
+            : reqText
+              ? { raw_text: reqText }
+              : {};
+
         try {
           if (fmt === "infographic") {
             const imageUrl = await generateInfographic({
               format_type: "advisory",
-              raw_text: reqText,
-              pdf_file: activeSource.file,
+              ...requestSource,
             });
 
             const matchingOutputObj = outputTypes.find((o) => o.id === fmt);
@@ -181,7 +203,7 @@ function TransformWorkspace() {
               id: `art-${runId}-${fmt}`,
               type: matchingOutputObj?.label || fmt,
               category: matchingOutputObj?.category || "Visual",
-              title: `${activeSource.title} — ${matchingOutputObj?.label || fmt}`,
+              title: `${currentSource.title} — ${matchingOutputObj?.label || fmt}`,
               project: "SIH Content Transformation",
               grounding: 95,
               consistency: 94,
@@ -196,8 +218,7 @@ function TransformWorkspace() {
 
           const res = await transformContent({
             format_type: backendFormat!,
-            raw_text: reqText,
-            pdf_file: activeSource.file,
+            ...requestSource,
           });
           outputs.push(res);
 
@@ -206,7 +227,7 @@ function TransformWorkspace() {
             id: `art-${runId}-${fmt}`,
             type: matchingOutputObj?.label || fmt,
             category: matchingOutputObj?.category || "Documents",
-            title: `${activeSource.title} — ${matchingOutputObj?.label || fmt}`,
+            title: `${currentSource.title} — ${matchingOutputObj?.label || fmt}`,
             project: "SIH Content Transformation",
             grounding: Math.floor(Math.random() * 6) + 94,
             consistency: Math.floor(Math.random() * 6) + 93,
@@ -223,7 +244,7 @@ function TransformWorkspace() {
             id: `art-${runId}-${fmt}`,
             type: matchingOutputObj?.label || fmt,
             category: matchingOutputObj?.category || "Documents",
-            title: `${activeSource.title} — ${matchingOutputObj?.label || fmt}`,
+            title: `${currentSource.title} — ${matchingOutputObj?.label || fmt}`,
             project: "SIH Content Transformation",
             grounding: 0,
             consistency: 0,
@@ -247,7 +268,7 @@ function TransformWorkspace() {
 
       saveRun({
         id: runId,
-        sourceTitle: activeSource.title,
+        sourceTitle: currentSource.title,
         date: "Today",
         audience,
         tone,
